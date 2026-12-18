@@ -148,6 +148,9 @@ pub fn take_max_width(args: Vec<String>) -> Result<(Vec<String>, Option<u32>), S
 
 /// Run against the brain with the real Linux backends.
 pub fn run_real(a: &Args, output: impl FnMut(String)) -> Result<(), String> {
+    if a.mode == Mode::Drive {
+        return Err("drive mode is not available in the Linux headless client".into());
+    }
     let real = real_backends(a.mode, a.private.as_deref())?;
     let monitor = require_monitor(a.mode, real.monitor).map_err(|why| with_cause(why, real.monitor_error))?;
     let hooks = RunHooks {
@@ -157,6 +160,7 @@ pub fn run_real(a: &Args, output: impl FnMut(String)) -> Result<(), String> {
         // What is shared, printed once the user said yes.
         consent: Some(Gate::terminal(a.yes).sharing(disclosure(a))),
         owner_token: None,
+        drive_consent: false,
     };
     runner::run_with_output(CLIENT_NAME, a, real.backends, hooks, output)
 }

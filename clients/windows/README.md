@@ -6,7 +6,7 @@ WebSocket like the macOS app does.
 
 ```
 freefall-windows [--brain ws://127.0.0.1:8765/v1/session] [--text "..."]
-                 [--mode dry-run|background|guide] [--private APP] [--seconds N]
+                 [--mode dry-run|background|guide|drive] [--private APP] [--seconds N]
 freefall-windows --fake ...      # fake backends, any OS: nothing captured or touched
 ```
 
@@ -67,11 +67,24 @@ has focus: Windows does not pass input meant for an elevated window to a
 non-elevated process's hooks. Click a normal window first, or close the
 terminal running `freefall-windows`. The client says so before the first frame.
 
-Drive mode needs a consent UI the headless binary does not have, so
-`freefall-windows` refuses `--mode drive` today (TODO in
-`clients/core/src/runner.rs`). The drive fixes above are tested with fakes on
-any OS and, on the Windows runner, by `tests/e2e_windows.rs`; none has run on
-a real desktop yet.
+Drive mode is experimental and opt-in. From an interactive terminal, run, for example:
+
+```powershell
+freefall-windows --mode drive --private notepad --text "Write hello in Notepad"
+```
+
+Start the target app first. Type `DRIVE` at the prompt to grant control for this
+run only. The separate `--yes` flag accepts the screen-sharing disclosure; it
+never grants Drive consent. Without a terminal or explicit consent, no input is
+posted. Without `--private`, Drive can affect the full desktop. The stop hooks
+must start successfully, user input interrupts work, and Esc twice stops the
+session. The existing brain must also permit Drive: an independently started
+brain needs `drive_allowed = true` in its trusted configuration. A brain this
+client starts itself uses the owner handshake. A headless client still denies
+all confirmation requests, so actions requiring approval cannot complete.
+The Start menu launcher remains dry-run only. Drive's input backend has tests
+using fakes and Windows CI; the new consent-to-session flow has not yet been
+validated on an interactive Windows desktop. Test first in a disposable app.
 
 The session sends `platform: "windows"` in `session.create`, so the brain plans
 ctrl shortcuts (`cmd` is the Windows key there), the safety gate confirms

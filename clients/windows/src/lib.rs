@@ -34,6 +34,7 @@ pub mod win;
 use freefall_client_core::consent::Gate;
 use freefall_client_core::fakes;
 use freefall_client_core::runner::{self, Args, FAKE_TARGET, RunHooks};
+use std::io::{self, BufRead, IsTerminal, Write};
 
 pub const CLIENT_NAME: &str = concat!(
     "freefall-windows/",
@@ -80,9 +81,47 @@ pub fn main() -> i32 {
     runner::exit_code(result)
 }
 
+/// Drive is separate from screen-sharing consent: `--yes` never grants it.
+/// The exact answer is required on every run and is never stored.
+fn drive_consent_with(a: &Args, ask: impl FnOnce(&str) -> Option<String>) -> Result<bool, String> {
+    if a.mode != freefall_client_core::protocol::Mode::Drive {
+        return Ok(false);
+    }
+    if a.text.is_none() {
+        return Err("drive mode requires a task (--text); no input was posted".into());
+    }
+    let scope = match &a.private {
+        Some(name) => format!("the selected app {name:?}"),
+        None => "the desktop".to_string(),
+    };
+    let question = format!(
+        "Drive mode can move your real mouse and type on your real keyboard in {scope}. \
+         User input interrupts work; press Esc twice to stop. Esc may not reach Freefall \
+         when an administrator window has focus; close this terminal to stop. \
+         Sensitive actions requiring confirmation will be denied by this headless client. \
+         Type DRIVE and press Enter to allow this run, or anything else to cancel: "
+    );
+    match ask(&question) {
+        Some(answer) if answer.trim() == "DRIVE" => Ok(true),
+        _ => Err("drive mode not approved; no input was posted".into()),
+    }
+}
+
+fn ask_drive_terminal(question: &str) -> Option<String> {
+    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
+        return None;
+    }
+    eprint!("{question}");
+    io::stderr().flush().ok()?;
+    let mut answer = String::new();
+    let n = io::stdin().lock().read_line(&mut answer).ok()?;
+    (n > 0).then_some(answer)
+}
+
 /// A real run, with the bundled brain started first when none listens
 /// (public #1213), before anything is shared.
 fn run_real(a: &Args, print: impl FnMut(String)) -> Result<(), String> {
+    let drive_consent = drive_consent_with(a, ask_drive_terminal)?;
     let exe = std::env::current_exe().unwrap_or_default();
     let ensured = brain::ensure(&a.brain, &exe, brain::START_WAIT)?;
     let mut started = ensured.started;
@@ -108,7 +147,7 @@ fn run_real(a: &Args, print: impl FnMut(String)) -> Result<(), String> {
         };
         runner::run_with_output(CLIENT_NAME, a, backends, hooks, print)
     } else {
-        real(a, owner_token, print)
+        real(a, owner_token, drive_consent, print)
     };
     match &mut started {
         // The brain this run started: if it died, its own output says why.
@@ -131,7 +170,7 @@ pub fn explain(error: String) -> String {
 }
 
 #[cfg(windows)]
-fn real(a: &Args, owner_token: Option<String>, output: impl FnMut(String)) -> Result<(), String> {
+fn real(a: &Args, owner_token: Option<String>, drive_consent: bool, output: impl FnMut(String)) -> Result<(), String> {
     win::init()?;
     let target = a.private.as_deref().map(win::find_target).transpose()?;
     let backends = win::backends(target, a.mode == freefall_client_core::protocol::Mode::Background)?;
@@ -144,17 +183,19 @@ fn real(a: &Args, owner_token: Option<String>, output: impl FnMut(String)) -> Re
         // What is shared, printed once the user said yes.
         consent: Some(Gate::terminal(a.yes).sharing(disclosure(a))),
         owner_token,
+        drive_consent,
     };
     runner::run_with_output(CLIENT_NAME, a, backends, hooks, output)
 }
 
 #[cfg(not(windows))]
-fn real(a: &Args, owner_token: Option<String>, _: impl FnMut(String)) -> Result<(), String> {
+fn real(a: &Args, owner_token: Option<String>, drive_consent: bool, _: impl FnMut(String)) -> Result<(), String> {
     let _ = RunHooks {
         target: FAKE_TARGET,
         user_events: Box::new(Vec::new),
         consent: Some(Gate::terminal(a.yes)),
         owner_token,
+        drive_consent,
     };
     Err("the real Windows backends run on Windows only; use --fake here".into())
 }
@@ -162,6 +203,24 @@ fn real(a: &Args, owner_token: Option<String>, _: impl FnMut(String)) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drive_needs_fresh_explicit_consent_even_with_yes() {
+        let a = runner::parse_args(&["--mode", "drive", "--text", "test", "--yes"]
+            .map(str::to_string)).unwrap();
+        for answer in [None, Some(""), Some("yes"), Some("drive"), Some("n")] {
+            assert!(drive_consent_with(&a, |_| answer.map(str::to_string)).is_err());
+        }
+        assert!(drive_consent_with(&a, |q| {
+            assert!(q.contains("real mouse"));
+            assert!(q.contains("Esc twice"));
+            Some("DRIVE\n".into())
+        }).unwrap());
+        let dry = runner::parse_args(&[]).unwrap();
+        assert!(!drive_consent_with(&dry, |_| panic!("dry-run must not ask")).unwrap());
+        let no_task = runner::parse_args(&["--mode".into(), "drive".into()]).unwrap();
+        assert!(drive_consent_with(&no_task, |_| Some("DRIVE".into())).is_err());
+    }
 
     #[test]
     fn client_name_reports_the_package_release() {
@@ -197,7 +256,7 @@ mod tests {
     fn real_backends_say_where_they_run() {
         #[cfg(not(windows))]
         assert!(
-            real(&runner::parse_args(&[]).unwrap(), None, |_| {})
+            real(&runner::parse_args(&[]).unwrap(), None, false, |_| {})
                 .unwrap_err()
                 .contains("Windows only")
         );
