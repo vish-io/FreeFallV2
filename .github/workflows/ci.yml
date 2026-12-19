@@ -39,6 +39,14 @@ jobs:
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt --no-self-update
       - name: ruff, ruff format, cargo fmt; mypy count (report only)
         run: make ci-lint
+      # A failed formatter check is reported as an annotation so its patch is
+      # visible even when the Actions log download is unavailable.
+      - name: Show Rust formatting changes
+        if: failure()
+        run: |
+          cargo fmt --manifest-path clients/Cargo.toml --all
+          git diff -- clients > fmt.patch
+          python -c "import pathlib; p=pathlib.Path('fmt.patch').read_text(); print('::error title=Rust formatting::'+p.replace('%','%25').replace('\r','%0D').replace('\n','%0A')) if p else None"
 
   schema:
     name: schema
@@ -81,7 +89,13 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           python -m pip install --disable-pip-version-check -e ".[dev]"
-          python -m pytest -p no:cacheprovider
+          python -m pytest -p no:cacheprovider --tb=short 2>&1 | Tee-Object -FilePath pytest-windows.log
+          if ($LASTEXITCODE -ne 0) {
+            $output = (Get-Content pytest-windows.log -Tail 150) -join "`n"
+            $output = $output.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Output "::error title=Windows pytest::$output"
+            exit 1
+          }
 
   rust:
     name: rust-${{ matrix.name }}
@@ -312,3 +326,10 @@ jobs:
           python -I scripts/ci/check_msi.py tables $msi[0].FullName
           if ($LASTEXITCODE -ne 0) { throw "the MSI is incomplete (see above)" }
           clients/windows/packaging/check-msi.ps1 -Msi $msi[0].FullName
+      - name: Upload unsigned Windows test installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: Freefall-Windows-test-installer
+          path: clients/windows/packaging/out/Freefall-*-x64.msi
+          if-no-files-found: error
+          retention-days: 7

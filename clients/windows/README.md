@@ -82,7 +82,8 @@ session. The existing brain must also permit Drive: an independently started
 brain needs `drive_allowed = true` in its trusted configuration. A brain this
 client starts itself uses the owner handshake. A headless client still denies
 all confirmation requests, so actions requiring approval cannot complete.
-The Start menu launcher remains dry-run only. Drive's input backend has tests
+The Start menu launcher defaults to dry-run and offers Drive for a selected app.
+Drive's input backend has tests
 using fakes and Windows CI; the new consent-to-session flow has not yet been
 validated on an interactive Windows desktop. Test first in a disposable app.
 
@@ -194,13 +195,13 @@ and `freefall-windows` both work by name in a new terminal (public #1105).
   last page that says where Freefall was installed and that it is in the
   Start menu (WiX's UI extension, pinned to the WiX version). The Start menu
   entry "Freefall" (all users) runs `freefall.cmd`. It first says that the
-  Windows preview plans each task and shows what it would do, and does not
-  click or type yet. It starts the brain in its own minimized window through
+  Windows preview defaults to dry-run and can use Drive for a selected app
+  after explicit per-run consent. It starts the brain in its own minimized window through
   `freefall-brain.cmd`, unless a brain already answers. It waits up to a
   minute for the connection check to pass (`freefall-windows --fake` with no
   task: fake backends, so the check installs no input hooks and captures no
   screen), then asks for tasks and runs each one with `freefall-windows` in
-  dry-run. `cmd.exe` runs both launchers, so no new program ships for them;
+  dry-run or, after selection and consent, Drive mode. `cmd.exe` runs both launchers, so no new program ships for them;
   the build writes them with CRLF line ends. Apps and features lists Freefall
   with links to the project and its issues, and removes it.
 - **Package check.** Before installing anything, the `msi` CI job and the

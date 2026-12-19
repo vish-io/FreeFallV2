@@ -1,7 +1,7 @@
 @echo off
 rem Freefall (the Start menu entry): start the bundled brain in its own window
 rem unless one already answers, then ask for tasks and run each one with the
-rem Windows client in its default mode, dry-run: nothing is clicked or typed.
+rem Windows client; dry-run is the default and Drive requires explicit consent.
 rem No program of its own: cmd.exe runs this, and the brain runs through
 rem freefall-brain.cmd (python.exe -I -B).
 setlocal EnableExtensions DisableDelayedExpansion
@@ -9,8 +9,8 @@ title Freefall
 set "HERE=%~dp0"
 set "CLIENT=%HERE%bin\freefall-windows.exe"
 
-echo Windows preview: Freefall plans each task and shows what it would do.
-echo It does not click or type yet.
+echo Windows preview: dry-run plans without clicking or typing.
+echo Experimental Drive can control a selected app after explicit consent.
 echo.
 
 rem Is a brain answering? --fake: fake backends, so the check installs no
@@ -102,11 +102,33 @@ echo.
 set "TASK="
 set /p "TASK=What should Freefall do? "
 if not defined TASK goto ask
-rem Delayed expansion keeps & | < > ^ in the task as text; quotes are dropped
-rem so the task stays one argument.
+rem Default is dry-run. Drive is a deliberate choice and the Rust client asks
+rem for separate per-run consent. Private mode binds it to one application.
+echo.
+choice /C ND /N /T 30 /D N /M "Press N for dry-run or D for Drive [N]: "
+echo.
+if errorlevel 3 goto ask
+if errorlevel 2 goto drive
+if errorlevel 1 goto dry_run
+goto ask
+
+:drive
+set "TARGET="
+set /p "TARGET=Application executable name (for example notepad): "
+if not defined TARGET goto ask
+rem Delayed expansion keeps shell metacharacters inside arguments; strip quotes.
+setlocal EnableDelayedExpansion
+set "TASK=!TASK:"=!"
+set "TARGET=!TARGET:"=!"
+"!CLIENT!" --mode drive --private "!TARGET!" --text "!TASK!"
+endlocal
+goto after_run
+
+:dry_run
 setlocal EnableDelayedExpansion
 set "TASK=!TASK:"=!"
 "!CLIENT!" --text "!TASK!"
 endlocal
+:after_run
 echo.
 goto ask

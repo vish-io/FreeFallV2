@@ -198,7 +198,7 @@ def test_freefall_brain_cmd_works_by_name_from_path():
         assert needle in CHECK, needle
 
 
-def test_the_launcher_starts_the_brain_once_and_runs_tasks_in_dry_run():
+def test_the_launcher_starts_the_brain_once_and_defaults_to_dry_run():
     assert START.isascii()
     lines = [ln.strip() for ln in START.splitlines() if not ln.strip().lower().startswith(("rem", "echo"))]
     body = "\n".join(lines)
@@ -213,14 +213,19 @@ def test_the_launcher_starts_the_brain_once_and_runs_tasks_in_dry_run():
     assert '"%CLIENT%" --fake >nul 2>&1 && goto ready' in body
     probes = re.findall(r'"%CLIENT%"[^\n]*>nul', body)
     assert len(probes) == 2 and all("--fake" in p for p in probes), probes
-    # Says plainly, before anything, that the Windows preview does not act yet.
-    notice = START.index("It does not click or type yet.")
-    assert notice < START.index('"%CLIENT%"') and "plans each task and shows what it would do" in START
+    # Disclose Drive and the dry-run default before the connection check.
+    notice = START.index("dry-run plans without clicking or typing")
+    assert notice < START.index('"%CLIENT%"') and "after explicit consent" in START
     assert 'start "Freefall brain" /min "%HERE%freefall-brain.cmd" --only-named-hosted' in body
     # A typed task stays text: delayed expansion, quotes dropped, one argument.
     assert "setlocal EnableDelayedExpansion" in body and 'set "TASK=!TASK:"=!"' in body
     assert '"!CLIENT!" --text "!TASK!"' in body
-    assert "--mode" not in body, "the Start menu entry runs in the client's default mode, dry-run"
+    assert 'choice /C ND /N /T 30 /D N' in body, "no selection defaults to dry-run"
+    assert 'if errorlevel 3 goto ask' in body, "a choice error must not grant Drive"
+    assert 'if errorlevel 2 goto drive' in body
+    assert 'if not defined TARGET goto ask' in body
+    assert '"!CLIENT!" --mode drive --private "!TARGET!" --text "!TASK!"' in body
+    assert "--yes" not in body, "the launcher must not skip recipient consent"
 
 
 _FAKE_CLIENT = r"""@echo off
