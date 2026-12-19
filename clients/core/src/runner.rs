@@ -565,12 +565,18 @@ mod tests {
         let (url, server) = stub_brain(anthropic_brain());
         let mut a = parse_args(&s(&["--mode", "drive", "--text", "test"])).unwrap();
         a.brain = url;
-        let hooks = RunHooks { drive_consent: true, ..RunHooks::fake() };
+        let hooks = RunHooks {
+            drive_consent: true,
+            ..RunHooks::fake()
+        };
         run_with("freefall-windows/0.3", &a, fakes::backends(None).0, hooks).unwrap();
         let create = server.join().unwrap().create.unwrap();
         assert_eq!(create["mode"], "drive");
         assert_eq!(create["drive_consent"], true);
-        let hooks = RunHooks { drive_consent: true, ..RunHooks::fake() };
+        let hooks = RunHooks {
+            drive_consent: true,
+            ..RunHooks::fake()
+        };
         let err = run_with("freefall-linux/0.3", &a, fakes::backends(None).0, hooks).unwrap_err();
         assert!(err.contains("explicit Windows Drive consent"));
     }

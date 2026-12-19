@@ -206,16 +206,18 @@ mod tests {
 
     #[test]
     fn drive_needs_fresh_explicit_consent_even_with_yes() {
-        let a = runner::parse_args(&["--mode", "drive", "--text", "test", "--yes"]
-            .map(str::to_string)).unwrap();
+        let a = runner::parse_args(&["--mode", "drive", "--text", "test", "--yes"].map(str::to_string)).unwrap();
         for answer in [None, Some(""), Some("yes"), Some("drive"), Some("n")] {
             assert!(drive_consent_with(&a, |_| answer.map(str::to_string)).is_err());
         }
-        assert!(drive_consent_with(&a, |q| {
-            assert!(q.contains("real mouse"));
-            assert!(q.contains("Esc twice"));
-            Some("DRIVE\n".into())
-        }).unwrap());
+        assert!(
+            drive_consent_with(&a, |q| {
+                assert!(q.contains("real mouse"));
+                assert!(q.contains("Esc twice"));
+                Some("DRIVE\n".into())
+            })
+            .unwrap()
+        );
         let dry = runner::parse_args(&[]).unwrap();
         assert!(!drive_consent_with(&dry, |_| panic!("dry-run must not ask")).unwrap());
         let no_task = runner::parse_args(&["--mode".into(), "drive".into()]).unwrap();

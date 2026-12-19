@@ -262,6 +262,11 @@ jobs:
           python-version: "3.12"
       - name: actionlint, zizmor and the workflow policy
         run: make ci-workflows
+      - name: Report workflow validation failure
+        if: failure()
+        run: |
+          make ci-workflows > workflow-check.log 2>&1 || true
+          python -c "import pathlib; p=pathlib.Path('workflow-check.log').read_text(); print('::error title=Workflow check::'+p[-20000:].replace('%','%25').replace('\r','%0D').replace('\n','%0A'))"
 
   leak-scan:
     name: leak-scan
