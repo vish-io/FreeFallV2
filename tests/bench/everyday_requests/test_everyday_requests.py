@@ -113,14 +113,23 @@ async def run_case(case: Case, monkeypatch, timeout: float = 20.0) -> tuple[Fake
             async def loop() -> None:
                 """Act as the Mac until the task ends: answer every command, then show the screen."""
                 nonlocal state
+                finished_at = None
                 while s.job is None:
                     await asyncio.sleep(0.01)
                 while True:
                     try:
                         raw = await asyncio.wait_for(ws.recv(), 0.05)
                     except TimeoutError:
+                        # The job can finish before its final task.updated has
+                        # crossed the WebSocket, especially on a busy Windows
+                        # runner. Drain that message before scoring the case.
                         if s.job.done():
-                            return
+                            if state in ("done", "stopped"):
+                                return
+                            if finished_at is None:
+                                finished_at = time.monotonic()
+                            elif time.monotonic() - finished_at >= 1.0:
+                                return
                         continue
                     if isinstance(raw, bytes):
                         continue
