@@ -74,7 +74,9 @@ freefall-windows --mode drive --private notepad --text "Write hello in Notepad"
 ```
 
 Start the target app first. Type `DRIVE` at the prompt to grant control for this
-run only. The separate `--yes` flag accepts the screen-sharing disclosure; it
+run only. After accepting any screen-sharing disclosure, focus the selected app
+within the five-second countdown; keyboard input is refused if it is not in front.
+The separate `--yes` flag accepts the screen-sharing disclosure; it
 never grants Drive consent. Without a terminal or explicit consent, no input is
 posted. Without `--private`, Drive can affect the full desktop. The stop hooks
 must start successfully, user input interrupts work, and Esc twice stops the

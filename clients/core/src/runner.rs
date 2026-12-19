@@ -255,6 +255,18 @@ pub fn run_with_output(
         recipients.extend(disclosure::brain_recipient(&a.brain));
         gate.check(&recipients, &mut output)?;
     }
+    // The terminal is in front after the consent prompts. Give the user time
+    // to focus the bound target before any frame or keyboard command; Windows
+    // still refuses keys if the target is not actually in front. Drain the
+    // monitor while no command is queued, but honour Esc twice.
+    if a.mode == Mode::Drive && a.private.is_some() && !a.fake {
+        output("Focus the selected app now; Drive starts in 5 seconds. Esc twice stops.".into());
+        std::thread::sleep(Duration::from_secs(5));
+        c.poll_user()?;
+        if c.stopped() {
+            return Err("stopped before capture".into());
+        }
+    }
     let sent = c.capture_once()?;
     for line in log_lines("capture", c.log.drain(..)) {
         output(line);
@@ -579,6 +591,31 @@ mod tests {
         };
         let err = run_with("freefall-linux/0.3", &a, fakes::backends(None).0, hooks).unwrap_err();
         assert!(err.contains("explicit Windows Drive consent"));
+    }
+
+    #[test]
+    fn drive_stopped_during_focus_countdown_never_sends_a_frame() {
+        use crate::safety::{UserEvent, UserEventKind};
+
+        let (url, server) = stub_brain(anthropic_brain());
+        let mut a = parse_args(&s(&["--mode", "drive", "--private", "fixture", "--text", "test"])).unwrap();
+        a.brain = url;
+        let esc = |t| UserEvent {
+            kind: UserEventKind::KeyDown { escape: true },
+            tag: 0,
+            t,
+        };
+        let mut events = Some(vec![esc(1.0), esc(1.1)]);
+        let hooks = RunHooks {
+            drive_consent: true,
+            user_events: Box::new(move || events.take().unwrap_or_default()),
+            ..RunHooks::fake()
+        };
+        let err = run_with("freefall-windows/0.3", &a, fakes::backends(Some(FAKE_TARGET)).0, hooks).unwrap_err();
+        assert!(err.contains("stopped before capture"), "{err}");
+        let got = server.join().unwrap();
+        assert_eq!(got.frames, 0);
+        assert!(!got.kinds.iter().any(|kind| kind == "input.text.append"));
     }
 
     fn anthropic_brain() -> serde_json::Value {
