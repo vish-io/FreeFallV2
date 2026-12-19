@@ -220,10 +220,10 @@ def test_the_launcher_starts_the_brain_once_and_defaults_to_dry_run():
     # A typed task stays text: delayed expansion, quotes dropped, one argument.
     assert "setlocal EnableDelayedExpansion" in body and 'set "TASK=!TASK:"=!"' in body
     assert '"!CLIENT!" --text "!TASK!"' in body
-    assert 'choice /C ND /N /T 30 /D N' in body, "no selection defaults to dry-run"
-    assert 'if errorlevel 3 goto ask' in body, "a choice error must not grant Drive"
-    assert 'if errorlevel 2 goto drive' in body
-    assert 'if not defined TARGET goto ask' in body
+    assert "choice /C ND /N /T 30 /D N" in body, "no selection defaults to dry-run"
+    assert "if errorlevel 3 goto ask" in body, "a choice error must not grant Drive"
+    assert "if errorlevel 2 goto drive" in body
+    assert "if not defined TARGET goto ask" in body
     assert '"!CLIENT!" --mode drive --private "!TARGET!" --text "!TASK!"' in body
     assert "--yes" not in body, "the launcher must not skip recipient consent"
 
