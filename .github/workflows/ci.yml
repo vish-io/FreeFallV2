@@ -92,6 +92,7 @@ jobs:
           python -m pytest -p no:cacheprovider --tb=short 2>&1 | Tee-Object -FilePath pytest-windows.log
           if ($LASTEXITCODE -ne 0) {
             $output = (Get-Content pytest-windows.log -Tail 150) -join "`n"
+            if ($output.Length -gt 3000) { $output = $output.Substring($output.Length - 3000) }
             $output = $output.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
             Write-Output "::error title=Windows pytest::$output"
             exit 1
@@ -266,7 +267,7 @@ jobs:
         if: failure()
         run: |
           make ci-workflows > workflow-check.log 2>&1 || true
-          python -c "import pathlib; p=pathlib.Path('workflow-check.log').read_text(); print('::error title=Workflow check::'+p[-20000:].replace('%','%25').replace('\r','%0D').replace('\n','%0A'))"
+          python -c "import pathlib; p=pathlib.Path('workflow-check.log').read_text(); print('::error title=Workflow check::'+p[-3000:].replace('%','%25').replace('\r','%0D').replace('\n','%0A'))"
 
   leak-scan:
     name: leak-scan
